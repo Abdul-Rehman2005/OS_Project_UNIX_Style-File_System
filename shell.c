@@ -6,18 +6,15 @@
 
 #define LINE_BUF_SIZE 1024
 
-/* Remove trailing CR and LF characters from a line */
 static void strip_newline(char *line) {
-    int len;
+    int len = (int)strlen(line);
 
-    len = (int)strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
         line[len - 1] = '\0';
         len--;
     }
 }
 
-/* Convert inode type integer to a readable string */
 static const char *type_to_str(int type) {
     if (type == FILE_TYPE) {
         return "FILE";
@@ -28,11 +25,9 @@ static const char *type_to_str(int type) {
     return "FREE";
 }
 
-/* List entries in the current directory using fs_open and fs_read */
 void shell_ls(void) {
     int fd;
     dir_entry_t entry;
-    int bytes;
 
     fd = fs_open(".", FS_O_RDONLY);
     if (fd < 0) {
@@ -40,7 +35,7 @@ void shell_ls(void) {
         return;
     }
 
-    while ((bytes = fs_read(fd, (char *)&entry, (int)sizeof(dir_entry_t))) == (int)sizeof(dir_entry_t)) {
+    while (fs_read(fd, (char *)&entry, (int)sizeof(dir_entry_t)) == (int)sizeof(dir_entry_t)) {
         if (entry.inode_no != INVALID_INODE) {
             printf("%s (inode %d)\n", entry.name, entry.inode_no);
         }
@@ -49,7 +44,6 @@ void shell_ls(void) {
     fs_close(fd);
 }
 
-/* Print the contents of a file */
 static void shell_cat(char *filename) {
     int fd;
     char buf[BLOCK_SIZE];
@@ -75,14 +69,10 @@ static void shell_cat(char *filename) {
     fs_close(fd);
 }
 
-/* Create a file filled with size bytes of repeating printable ASCII data */
 static void shell_create(char *filename, int size) {
     int fd;
     char buf[BLOCK_SIZE];
     int written = 0;
-    int chunk;
-    int i;
-    int res;
 
     if (size < 0) {
         printf("create failed: invalid size\n");
@@ -96,7 +86,10 @@ static void shell_create(char *filename, int size) {
     }
 
     while (written < size) {
-        chunk = size - written;
+        int chunk = size - written;
+        int i;
+        int res;
+
         if (chunk > BLOCK_SIZE) {
             chunk = BLOCK_SIZE;
         }
@@ -116,14 +109,10 @@ static void shell_create(char *filename, int size) {
     printf("Created %s (%d bytes)\n", filename, written);
 }
 
-/* Read up to size bytes from fd and display them cleanly */
 static void shell_read(int fd, int size) {
     char buf[BLOCK_SIZE];
     int remaining = size;
     int total = 0;
-    int chunk;
-    int bytes;
-    int i;
 
     if (size < 0) {
         printf("read failed: invalid size\n");
@@ -131,11 +120,10 @@ static void shell_read(int fd, int size) {
     }
 
     while (remaining > 0) {
-        chunk = remaining;
-        if (chunk > BLOCK_SIZE) {
-            chunk = BLOCK_SIZE;
-        }
-        bytes = fs_read(fd, buf, chunk);
+        int chunk = remaining > BLOCK_SIZE ? BLOCK_SIZE : remaining;
+        int bytes = fs_read(fd, buf, chunk);
+        int i;
+
         if (bytes < 0) {
             printf("read failed\n");
             return;
@@ -169,7 +157,6 @@ static void shell_read(int fd, int size) {
     printf("Read %d bytes\n", total);
 }
 
-/* Parse and execute a single shell command line; return 0 to quit */
 static int run_command(char *line) {
     char cmd[64];
     char arg1[128];
@@ -180,7 +167,6 @@ static int run_command(char *line) {
     int consumed;
     fileStat st;
 
-    cmd[0] = '\0';
     if (sscanf(line, "%63s", cmd) != 1) {
         return 1;
     }
@@ -188,12 +174,7 @@ static int run_command(char *line) {
     if (strcmp(cmd, "quit") == 0) {
         return 0;
     } else if (strcmp(cmd, "mkfs") == 0) {
-        res = fs_mkfs();
-        if (res == 0) {
-            printf("mkfs succeeded\n");
-        } else {
-            printf("mkfs failed\n");
-        }
+        printf(fs_mkfs() == 0 ? "mkfs succeeded\n" : "mkfs failed\n");
     } else if (strcmp(cmd, "open") == 0) {
         if (sscanf(line, "%63s %127s %d", cmd, arg1, &int1) != 3) {
             printf("Usage: open <name> <1|2|3>\n");
@@ -209,8 +190,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %d", cmd, &int1) != 2) {
             printf("Usage: close <fd>\n");
         } else {
-            res = fs_close(int1);
-            if (res == 0) {
+            if (fs_close(int1) == 0) {
                 printf("Closed fd %d\n", int1);
             } else {
                 printf("close failed\n");
@@ -250,8 +230,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: mkdir <dir>\n");
         } else {
-            res = fs_mkdir(arg1);
-            if (res == 0) {
+            if (fs_mkdir(arg1) == 0) {
                 printf("Created directory %s\n", arg1);
             } else {
                 printf("mkdir failed\n");
@@ -261,8 +240,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: rmdir <dir>\n");
         } else {
-            res = fs_rmdir(arg1);
-            if (res == 0) {
+            if (fs_rmdir(arg1) == 0) {
                 printf("Removed directory %s\n", arg1);
             } else {
                 printf("rmdir failed\n");
@@ -272,8 +250,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: cd <dir>\n");
         } else {
-            res = fs_cd(arg1);
-            if (res == 0) {
+            if (fs_cd(arg1) == 0) {
                 printf("Changed directory to %s\n", arg1);
             } else {
                 printf("cd failed\n");
@@ -283,8 +260,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %127s %127s", cmd, arg1, arg2) != 3) {
             printf("Usage: link <src> <dst>\n");
         } else {
-            res = fs_link(arg1, arg2);
-            if (res == 0) {
+            if (fs_link(arg1, arg2) == 0) {
                 printf("Linked %s -> %s\n", arg2, arg1);
             } else {
                 printf("link failed\n");
@@ -294,8 +270,7 @@ static int run_command(char *line) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: unlink <name>\n");
         } else {
-            res = fs_unlink(arg1);
-            if (res == 0) {
+            if (fs_unlink(arg1) == 0) {
                 printf("Unlinked %s\n", arg1);
             } else {
                 printf("unlink failed\n");
@@ -304,14 +279,11 @@ static int run_command(char *line) {
     } else if (strcmp(cmd, "stat") == 0) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: stat <name>\n");
+        } else if (fs_stat(arg1, &st) == 0) {
+            printf("inodeNo=%d type=%s links=%d size=%d numBlocks=%d\n",
+                   st.inodeNo, type_to_str(st.type), st.links, st.size, st.numBlocks);
         } else {
-            res = fs_stat(arg1, &st);
-            if (res == 0) {
-                printf("inodeNo=%d type=%s links=%d size=%d numBlocks=%d\n",
-                       st.inodeNo, type_to_str(st.type), st.links, st.size, st.numBlocks);
-            } else {
-                printf("stat failed\n");
-            }
+            printf("stat failed\n");
         }
     } else if (strcmp(cmd, "ls") == 0) {
         shell_ls();
@@ -334,7 +306,6 @@ static int run_command(char *line) {
     return 1;
 }
 
-/* Entry point: initialize the file system and run the command loop */
 int main(void) {
     char line[LINE_BUF_SIZE];
 

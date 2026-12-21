@@ -4,7 +4,6 @@
 
 static FILE *disk_fp = NULL;
 
-/* Open existing disk.img, or create a zero-filled one of FS_SIZE blocks */
 void block_init(void) {
     char zero_block[BLOCK_SIZE];
     int i;
@@ -19,7 +18,6 @@ void block_init(void) {
         return;
     }
 
-    /* File does not exist yet: create it and fill with zeros */
     disk_fp = fopen(DISK_IMAGE_NAME, "w+b");
     if (disk_fp == NULL) {
         fprintf(stderr, "Error: cannot create %s\n", DISK_IMAGE_NAME);
@@ -33,19 +31,11 @@ void block_init(void) {
     fflush(disk_fp);
 }
 
-/* Read one block from disk.img into buf; returns 0 on success, -1 on error */
 int block_read(int block_num, char *buf) {
-    long offset;
-
-    if (disk_fp == NULL || buf == NULL) {
+    if (disk_fp == NULL || buf == NULL || block_num < 0 || block_num >= FS_SIZE) {
         return -1;
     }
-    if (block_num < 0 || block_num >= FS_SIZE) {
-        return -1;
-    }
-
-    offset = (long)block_num * BLOCK_SIZE;
-    if (fseek(disk_fp, offset, SEEK_SET) != 0) {
+    if (fseek(disk_fp, (long)block_num * BLOCK_SIZE, SEEK_SET) != 0) {
         return -1;
     }
     if (fread(buf, 1, BLOCK_SIZE, disk_fp) != BLOCK_SIZE) {
@@ -54,19 +44,11 @@ int block_read(int block_num, char *buf) {
     return 0;
 }
 
-/* Write one block from buf to disk.img and flush; returns 0 on success, -1 on error */
 int block_write(int block_num, char *buf) {
-    long offset;
-
-    if (disk_fp == NULL || buf == NULL) {
+    if (disk_fp == NULL || buf == NULL || block_num < 0 || block_num >= FS_SIZE) {
         return -1;
     }
-    if (block_num < 0 || block_num >= FS_SIZE) {
-        return -1;
-    }
-
-    offset = (long)block_num * BLOCK_SIZE;
-    if (fseek(disk_fp, offset, SEEK_SET) != 0) {
+    if (fseek(disk_fp, (long)block_num * BLOCK_SIZE, SEEK_SET) != 0) {
         return -1;
     }
     if (fwrite(buf, 1, BLOCK_SIZE, disk_fp) != BLOCK_SIZE) {
