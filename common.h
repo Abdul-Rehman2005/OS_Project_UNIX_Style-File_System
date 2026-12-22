@@ -13,14 +13,6 @@
 #define FS_O_WRONLY   2
 #define FS_O_RDWR     3
 
-typedef struct fileStat {
-    int inodeNo;
-    int type;
-    int links;
-    int size;
-    int numBlocks;
-} fileStat;
-
 typedef struct dir_entry {
     char name[MAX_FILE_NAME];
     int inode_no;

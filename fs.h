@@ -50,12 +50,8 @@ int fs_open(char *filename, int flags);
 int fs_close(int fd);
 int fs_read(int fd, char *buf, int count);
 int fs_write(int fd, char *buf, int count);
-int fs_lseek(int fd, int offset);
 int fs_mkdir(char *dirname);
 int fs_rmdir(char *dirname);
 int fs_cd(char *dirname);
-int fs_link(char *oldpath, char *newpath);
-int fs_unlink(char *filename);
-int fs_stat(char *filename, fileStat *buf);
 
 #endif

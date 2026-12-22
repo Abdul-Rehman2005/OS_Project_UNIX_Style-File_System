@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "common.h"
 #include "fs.h"
@@ -8,55 +7,20 @@
 
 static void strip_newline(char *line) {
     int len = (int)strlen(line);
-
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
-        line[len - 1] = '\0';
-        len--;
+        line[--len] = '\0';
     }
-}
-
-static const char *type_to_str(int type) {
-    if (type == FILE_TYPE) {
-        return "FILE";
-    }
-    if (type == DIRECTORY) {
-        return "DIRECTORY";
-    }
-    return "FREE";
-}
-
-void shell_ls(void) {
-    int fd;
-    dir_entry_t entry;
-
-    fd = fs_open(".", FS_O_RDONLY);
-    if (fd < 0) {
-        printf("ls failed\n");
-        return;
-    }
-
-    while (fs_read(fd, (char *)&entry, (int)sizeof(dir_entry_t)) == (int)sizeof(dir_entry_t)) {
-        if (entry.inode_no != INVALID_INODE) {
-            printf("%s (inode %d)\n", entry.name, entry.inode_no);
-        }
-    }
-
-    fs_close(fd);
 }
 
 static void shell_cat(char *filename) {
-    int fd;
     char buf[BLOCK_SIZE];
-    int bytes;
-    int total = 0;
-    int last_char = '\n';
+    int fd = fs_open(filename, FS_O_RDONLY);
+    int bytes, total = 0, last_char = '\n';
 
-    fd = fs_open(filename, FS_O_RDONLY);
     if (fd < 0) {
         printf("cat failed: cannot open %s\n", filename);
         return;
     }
-
     while ((bytes = fs_read(fd, buf, BLOCK_SIZE)) > 0) {
         fwrite(buf, 1, (size_t)bytes, stdout);
         total += bytes;
@@ -65,34 +29,25 @@ static void shell_cat(char *filename) {
     if (total > 0 && last_char != '\n') {
         putchar('\n');
     }
-
     fs_close(fd);
 }
 
 static void shell_create(char *filename, int size) {
-    int fd;
     char buf[BLOCK_SIZE];
-    int written = 0;
+    int fd, written = 0;
 
     if (size < 0) {
         printf("create failed: invalid size\n");
         return;
     }
-
     fd = fs_open(filename, FS_O_RDWR);
     if (fd < 0) {
         printf("create failed: cannot open %s\n", filename);
         return;
     }
-
     while (written < size) {
-        int chunk = size - written;
-        int i;
-        int res;
-
-        if (chunk > BLOCK_SIZE) {
-            chunk = BLOCK_SIZE;
-        }
+        int chunk = (size - written > BLOCK_SIZE) ? BLOCK_SIZE : (size - written);
+        int i, res;
         for (i = 0; i < chunk; i++) {
             buf[i] = (char)('A' + ((written + i) % 26));
         }
@@ -104,23 +59,20 @@ static void shell_create(char *filename, int size) {
         }
         written += res;
     }
-
     fs_close(fd);
     printf("Created %s (%d bytes)\n", filename, written);
 }
 
 static void shell_read(int fd, int size) {
     char buf[BLOCK_SIZE];
-    int remaining = size;
-    int total = 0;
+    int remaining = size, total = 0;
 
     if (size < 0) {
         printf("read failed: invalid size\n");
         return;
     }
-
     while (remaining > 0) {
-        int chunk = remaining > BLOCK_SIZE ? BLOCK_SIZE : remaining;
+        int chunk = (remaining > BLOCK_SIZE) ? BLOCK_SIZE : remaining;
         int bytes = fs_read(fd, buf, chunk);
         int i;
 
@@ -150,7 +102,6 @@ static void shell_read(int fd, int size) {
             break;
         }
     }
-
     if (total > 0) {
         putchar('\n');
     }
@@ -158,19 +109,12 @@ static void shell_read(int fd, int size) {
 }
 
 static int run_command(char *line) {
-    char cmd[64];
-    char arg1[128];
-    char arg2[128];
-    int int1;
-    int int2;
-    int res;
-    int consumed;
-    fileStat st;
+    char cmd[64], arg1[128];
+    int int1, int2, res, consumed;
 
     if (sscanf(line, "%63s", cmd) != 1) {
         return 1;
     }
-
     if (strcmp(cmd, "quit") == 0) {
         return 0;
     } else if (strcmp(cmd, "mkfs") == 0) {
@@ -178,23 +122,16 @@ static int run_command(char *line) {
     } else if (strcmp(cmd, "open") == 0) {
         if (sscanf(line, "%63s %127s %d", cmd, arg1, &int1) != 3) {
             printf("Usage: open <name> <1|2|3>\n");
+        } else if ((res = fs_open(arg1, int1)) >= 0) {
+            printf("Opened %s as fd %d\n", arg1, res);
         } else {
-            res = fs_open(arg1, int1);
-            if (res >= 0) {
-                printf("Opened %s as fd %d\n", arg1, res);
-            } else {
-                printf("open failed\n");
-            }
+            printf("open failed\n");
         }
     } else if (strcmp(cmd, "close") == 0) {
         if (sscanf(line, "%63s %d", cmd, &int1) != 2) {
             printf("Usage: close <fd>\n");
         } else {
-            if (fs_close(int1) == 0) {
-                printf("Closed fd %d\n", int1);
-            } else {
-                printf("close failed\n");
-            }
+            printf(fs_close(int1) == 0 ? "Closed fd %d\n" : "close failed\n", int1);
         }
     } else if (strcmp(cmd, "read") == 0) {
         if (sscanf(line, "%63s %d %d", cmd, &int1, &int2) != 3) {
@@ -206,87 +143,29 @@ static int run_command(char *line) {
         consumed = 0;
         if (sscanf(line, "%63s %d %n", cmd, &int1, &consumed) < 2 || consumed == 0) {
             printf("Usage: write <fd> <str>\n");
+        } else if ((res = fs_write(int1, line + consumed, (int)strlen(line + consumed))) >= 0) {
+            printf("Wrote %d bytes\n", res);
         } else {
-            char *text = line + consumed;
-            res = fs_write(int1, text, (int)strlen(text));
-            if (res >= 0) {
-                printf("Wrote %d bytes\n", res);
-            } else {
-                printf("write failed\n");
-            }
-        }
-    } else if (strcmp(cmd, "lseek") == 0) {
-        if (sscanf(line, "%63s %d %d", cmd, &int1, &int2) != 3) {
-            printf("Usage: lseek <fd> <off>\n");
-        } else {
-            res = fs_lseek(int1, int2);
-            if (res >= 0) {
-                printf("Offset set to %d\n", res);
-            } else {
-                printf("lseek failed\n");
-            }
+            printf("write failed\n");
         }
     } else if (strcmp(cmd, "mkdir") == 0) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: mkdir <dir>\n");
         } else {
-            if (fs_mkdir(arg1) == 0) {
-                printf("Created directory %s\n", arg1);
-            } else {
-                printf("mkdir failed\n");
-            }
+            printf(fs_mkdir(arg1) == 0 ? "Created directory %s\n" : "mkdir failed\n", arg1);
         }
     } else if (strcmp(cmd, "rmdir") == 0) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: rmdir <dir>\n");
         } else {
-            if (fs_rmdir(arg1) == 0) {
-                printf("Removed directory %s\n", arg1);
-            } else {
-                printf("rmdir failed\n");
-            }
+            printf(fs_rmdir(arg1) == 0 ? "Removed directory %s\n" : "rmdir failed\n", arg1);
         }
     } else if (strcmp(cmd, "cd") == 0) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: cd <dir>\n");
         } else {
-            if (fs_cd(arg1) == 0) {
-                printf("Changed directory to %s\n", arg1);
-            } else {
-                printf("cd failed\n");
-            }
+            printf(fs_cd(arg1) == 0 ? "Changed directory to %s\n" : "cd failed\n", arg1);
         }
-    } else if (strcmp(cmd, "link") == 0) {
-        if (sscanf(line, "%63s %127s %127s", cmd, arg1, arg2) != 3) {
-            printf("Usage: link <src> <dst>\n");
-        } else {
-            if (fs_link(arg1, arg2) == 0) {
-                printf("Linked %s -> %s\n", arg2, arg1);
-            } else {
-                printf("link failed\n");
-            }
-        }
-    } else if (strcmp(cmd, "unlink") == 0) {
-        if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
-            printf("Usage: unlink <name>\n");
-        } else {
-            if (fs_unlink(arg1) == 0) {
-                printf("Unlinked %s\n", arg1);
-            } else {
-                printf("unlink failed\n");
-            }
-        }
-    } else if (strcmp(cmd, "stat") == 0) {
-        if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
-            printf("Usage: stat <name>\n");
-        } else if (fs_stat(arg1, &st) == 0) {
-            printf("inodeNo=%d type=%s links=%d size=%d numBlocks=%d\n",
-                   st.inodeNo, type_to_str(st.type), st.links, st.size, st.numBlocks);
-        } else {
-            printf("stat failed\n");
-        }
-    } else if (strcmp(cmd, "ls") == 0) {
-        shell_ls();
     } else if (strcmp(cmd, "cat") == 0) {
         if (sscanf(line, "%63s %127s", cmd, arg1) != 2) {
             printf("Usage: cat <file>\n");
@@ -302,7 +181,6 @@ static int run_command(char *line) {
     } else {
         printf("Unknown command: %s\n", cmd);
     }
-
     return 1;
 }
 
@@ -311,7 +189,6 @@ int main(void) {
 
     fs_init();
     printf("UNIX-style FS shell ready (type 'quit' to exit).\n");
-
     while (1) {
         printf("fs> ");
         fflush(stdout);
@@ -323,6 +200,5 @@ int main(void) {
             break;
         }
     }
-
     return 0;
 }
